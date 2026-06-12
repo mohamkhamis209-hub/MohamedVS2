@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>محرر الكود المتقدم - مثل VS Code مع الذكاء الاصطناعي</title>
+    <!-- Font Awesome 6 (أيقونات احترافية) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <!-- Monaco Editor CSS/JS سيتم تحميلها لاحقاً -->
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none; /* تحسين السحب لكن النصوص قابلة للتحديد في المحرر */
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Tahoma', 'Cairo', sans-serif;
+            background-color: #1e1e2f;
+            color: #e0e0e0;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* رأس VS Code style */
+        .header {
+            background-color: #2d2d3a;
+            padding: 6px 16px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            border-bottom: 1px solid #3c3c4a;
+            font-size: 13px;
+            flex-wrap: wrap;
+        }
+
+        .logo {
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #4ec9b0;
+        }
+
+        .logo i {
+            font-size: 18px;
+        }
+
+        .actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .actions button, .ai-actions button, .file-actions button {
+            background: #3c3c4a;
+            border: none;
+            color: #f0f0f0;
+            padding: 4px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: 0.2s;
+        }
+
+        .actions button:hover, .ai-actions button:hover, .file-actions button:hover {
+            background: #4c5c6c;
+            transform: scale(1.02);
+        }
+
+        .statusbar {
+            background: #2d2d3a;
+            padding: 4px 12px;
+            font-size: 12px;
+            border-top: 1px solid #3c3c4a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* تخطيط رئيسي */
+        .main-layout {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* مستكشف الملفات (اليسار) */
+        .explorer {
+            width: 260px;
+            background-color: #25252e;
+            border-left: 1px solid #3c3c4a;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        .explorer-header {
+            padding: 10px;
+            font-weight: bold;
+            border-bottom: 1px solid #3c3c4a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .file-tree {
+            padding: 8px;
+            list-style: none;
+        }
+
+        .file-tree li {
+            padding: 6px 8px;
+            margin: 2px 0;
+            border-radius: 5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: 0.1s;
+        }
+
+        .file-tree li.active {
+            background: #094771;
+        }
+
+        .file-tree li:hover {
+            background: #2a2a3c;
+        }
+
+        .file-tree i {
+            width: 20px;
+        }
+
+        .file-name {
+            flex: 1;
+            font-size: 13px;
+        }
+
+        .del-file {
+            opacity: 0;
+            background: none;
+            border: none;
+            color: #ff8c8c;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .file-tree li:hover .del-file {
+            opacity: 1;
+        }
+
+        /* محرر كود Monaco */
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        #monaco-editor {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* اللوحة الجانبية AI */
+        .ai-panel {
+            width: 360px;
+            background-color: #1e1e2a;
+            border-right: 1px solid #3c3c4a;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        .ai-header {
+            padding: 12px;
+            background: #252530;
+            font-weight: bold;
+            border-bottom: 1px solid #3c3c4a;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .message {
+            padding: 10px;
+            border-radius: 12px;
+            max-width: 95%;
+            word-wrap: break-word;
+        }
+
+        .user-msg {
+            background: #0e639c;
+            align-self: flex-end;
+            color: white;
+        }
+
+        .ai-msg {
+            background: #2d2d3a;
+            align-self: flex-start;
+            border-right: 3px solid #4ec9b0;
+        }
+
+        .ai-input-area {
+            padding: 12px;
+            border-top: 1px solid #3c3c4a;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .ai-input-area textarea {
+            flex: 1;
+            background: #2d2d3a;
+            border: 1px solid #4c5c6c;
+            color: white;
+            padding: 8px;
+            border-radius: 8px;
+            resize: vertical;
+            font-family: inherit;
+        }
+
+        .ai-input-area button {
+            background: #0e639c;
+            padding: 0 16px;
+        }
+
+        .api-settings {
+            padding: 12px;
+            background: #252530;
+            border-top: 1px solid #3c3c4a;
+            font-size: 12px;
+        }
+
+        .api-settings input {
+            width: 100%;
+            background: #1e1e2a;
+            border: 1px solid #4c5c6c;
+            color: white;
+            padding: 6px;
+            border-radius: 6px;
+            margin-top: 4px;
+        }
+
+        .badge {
+            background: #4ec9b0;
+            color: #1e1e2f;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-size: 10px;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        i, .fas, .far {
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+<div class="header">
+    <div class="logo">
+        <i class="fas fa-code"></i>
+        <span>محرر كود البروجيكتور <span style="font-size: 11px; background:#3c3c4a; padding:2px 6px; border-radius:12px;">AI v2.0</span></span>
+    </div>
+    <div class="actions">
+        <button id="newFileBtn"><i class="fas fa-file"></i> ملف جديد</button>
+        <button id="saveCurrentBtn"><i class="fas fa-save"></i> حفظ (ذاكرة)</button>
+        <button id="downloadBtn"><i class="fas fa-download"></i> تحميل الملف</button>
+        <button id="formatCodeBtn"><i class="fas fa-magic"></i> تنسيق الكود (AI)</button>
+    </div>
+    <div class="badge">الوضع: متطور | AI مدمج</div>
+</div>
+
+<div class="main-layout">
+    <!-- مستكشف الملفات -->
+    <div class="explorer">
+        <div class="explorer-header">
+            <span><i class="fas fa-folder-open"></i> المستكشف</span>
+            <button id="addFileExplorer" style="background: none; border:none; color:white; cursor:pointer;"><i class="fas fa-plus-circle"></i></button>
+        </div>
+        <ul class="file-tree" id="fileTree"></ul>
+    </div>
+
+    <!-- محرر Monaco -->
+    <div class="editor-container">
+        <div id="monaco-editor"></div>
+    </div>
+
+    <!-- لوحة الذكاء الاصطناعي -->
+    <div class="ai-panel">
+        <div class="ai-header">
+            <span><i class="fas fa-robot"></i> المساعد الذكي (AI)</span>
+            <span class="badge" id="aiStatus">⚡ محاكاة (بدون مفتاح)</span>
+        </div>
+        <div class="chat-messages" id="chatMessages">
+            <div class="message ai-msg">👋 مرحباً! أنا مساعدك البرمجي الذكي. يمكنك:<br>
+            - كتابة سؤال أو أمر برمجي.<br>
+            - استخدام الأزرار السريعة لتوليد/شرح الكود.<br>
+            - أدخل مفتاح API حقيقي (OpenAI/Gemini style) للذكاء الحقيقي.<br>
+            - في وضع المحاكاة سأقدم ردوداً ذكية وهمية عالية الجودة.
+            </div>
+        </div>
+        <div class="ai-input-area">
+            <textarea id="aiPrompt" rows="2" placeholder="اكـتب سؤالك أو طلبك البرمجي (مثل: اكتب دالة sorting سريعة)..."></textarea>
+            <button id="sendAiMsg"><i class="fas fa-paper-plane"></i> إرسال</button>
+        </div>
+        <div class="ai-actions" style="display: flex; gap:6px; padding:0 12px 8px 12px; flex-wrap:wrap;">
+            <button id="generateCodeBtn"><i class="fas fa-code-branch"></i> توليد كود من الوصف</button>
+            <button id="explainCodeBtn"><i class="fas fa-lightbulb"></i> شرح الكود الحالي</button>
+            <button id="improveCodeBtn"><i class="fas fa-wand-magic"></i> تحسين / مراجعة</button>
+            <button id="completeCursorBtn"><i class="fas fa-cursor"></i> إكمال الكود (AI)</button>
+        </div>
+        <div class="api-settings">
+            <div><i class="fas fa-key"></i> إعدادات الذكاء الاصطناعي (اختياري)</div>
+            <input type="text" id="apiKeyInput" placeholder="أدخل مفتاح API (OpenAI / أو أي متوافق مع ChatGPT)" style="margin-top:6px;">
+            <select id="apiModelSelect" style="width:100%; background:#1e1e2a; color:white; margin-top:5px; border-radius:6px; padding:4px;">
+                <option value="gpt-3.5-turbo">GPT-3.5 Turbo (افتراضي)</option>
+                <option value="gpt-4o-mini">GPT-4o-mini (إن وجد)</option>
+                <option value="custom">محاكي (بدون مفتاح)</option>
+            </select>
+            <button id="saveApiKeyBtn" style="width:100%; margin-top:8px; background:#2c5a2e;"><i class="fas fa-check"></i> تفعيل المفتاح / وضع المحاكاة</button>
+            <div style="font-size: 10px; margin-top: 6px;">💡 بدون مفتاح: يعمل في وضع "المحاكاة الذكية" (ردود افتراضية متقدمة). مع مفتاح حقيقي يستخدم API حقيقي.</div>
+        </div>
+    </div>
+</div>
+<div class="statusbar">
+    <span><i class="fas fa-code"></i> محرر احترافي | <span id="langIndicator">JavaScript</span></span>
+    <span><i class="fas fa-microchip"></i> AI: <span id="aiModeText">وضع المحاكاة</span></span>
+    <span><i class="fas fa-save"></i> حفظ تلقائي داخلي</span>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
+<script>
+    // ------------------- تهيئة المتغيرات العامة -------------------
+    let editor = null;
+    let currentFile = "index.js";
+    let files = {};      // { filename: content }
+    let fileModels = {}; // { filename: monacoModel }
+    let activeApiKey = "";
+    let activeModel = "gpt-3.5-turbo";
+    let isRealAI = false;   // وضع المحاكاة افتراضي
+
+    // رسائل الدردشة
+    const chatContainer = document.getElementById('chatMessages');
+    const aiPromptTextarea = document.getElementById('aiPrompt');
+    const statusLabel = document.getElementById('aiStatus');
+    const aiModeSpan = document.getElementById('aiModeText');
+
+    // إعدادات واجهة المستكشف
+    const fileTreeUl = document.getElementById('fileTree');
+
+    // تهيئة الملفات الافتراضية (بداية احترافية)
+    function initDefaultFiles() {
+        files = {
+            "index.js": "// مرحباً في المحرر الذكي\nconsole.log('أهلاً بالعالم!');\n\nfunction greet(name) {\n    return `مرحباً يا ${name}`;\n}\n\nconsole.log(greet('مبرمج'));",
+            "style.css": "body {\n    direction: rtl;\n    font-family: 'Cairo', sans-serif;\n    background: #1e1e2f;\n    color: white;\n}\n",
+            "index.html": "<!DOCTYPE html>\n<html dir='rtl'>\n<head><meta charset='UTF-8'><title>تطبيق AI</title></head>\n<body>\n    <h1>محرر VS Code بالعربي مع AI</h1>\n    <script src='index.js'><\/script>\n</body>\n</html>"
+        };
+        currentFile = "index.js";
+    }
+
+    // تحميل Monaco وتشغيله
+    require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs' } });
+    require(['vs/editor/editor.main'], function () {
+        // إنشاء المحرر
+        editor = monaco.editor.create(document.getElementById('monaco-editor'), {
+            value: files[currentFile],
+            language: 'javascript',
+            theme: 'vs-dark',
+            fontSize: 14,
+            automaticLayout: true,
+            minimap: { enabled: true },
+            scrollBeyondLastLine: false,
+            lineNumbers: 'on',
+            fontFamily: 'Consolas, "Cairo", monospace'
+        });
+
+        // عند تغيير المحتوى: حفظ في كائن files
+        editor.onDidChangeModelContent(() => {
+            if (currentFile && editor.getModel()) {
+                files[currentFile] = editor.getModel().getValue();
+                updateFileInTree(); // فقط تحديث وهمي (لا حاجة لإعادة رسم كامل)
+            }
+        });
+
+        // إنشاء نماذج لكل ملف
+        for (let fname in files) {
+            let model = monaco.editor.createModel(files[fname], getLanguageFromExtension(fname));
+            fileModels[fname] = model;
+        }
+        switchToFile(currentFile);
+
+        // تحديث شجرة الملفات
+        renderFileTree();
+        updateStatusLang();
+    });
+
+    function getLanguageFromExtension(filename) {
+        if (filename.endsWith('.js')) return 'javascript';
+        if (filename.endsWith('.html')) return 'html';
+        if (filename.endsWith('.css')) return 'css';
+        if (filename.endsWith('.json')) return 'json';
+        return 'plaintext';
+    }
+
+    function switchToFile(filename) {
+        if (!fileModels[filename]) {
+            // إنشاء نموذج جديد لو لم يوجد
+            let model = monaco.editor.createModel(files[filename] || "", getLanguageFromExtension(filename));
+            fileModels[filename] = model;
+        }
+        editor.setModel(fileModels[filename]);
+        currentFile = filename;
+        // تحديث لغة المحرر في الشريط
+        updateStatusLang();
+        renderFileTree(); // تمييز النشط
+    }
+
+    function updateStatusLang() {
+        let ext = currentFile.split('.').pop();
+        document.getElementById('langIndicator').innerText = ext.toUpperCase() || 'JS';
+    }
+
+    function renderFileTree() {
+        fileTreeUl.innerHTML = '';
+        for (let fname in files) {
+            const li = document.createElement('li');
+            li.className = (currentFile === fname) ? 'active' : '';
+            li.innerHTML = `
+                <i class="fas fa-file-code"></i>
+                <span class="file-name">${escapeHtml(fname)}</span>
+                <button class="del-file" data-file="${fname}"><i class="fas fa-trash-alt"></i></button>
+            `;
+            li.addEventListener('click', (e) => {
+                if (e.target.classList.contains('del-file') || e.target.closest('.del-file')) return;
+                switchToFile(fname);
+            });
+            const delBtn = li.querySelector('.del-file');
+            if (delBtn) delBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                deleteFile(fname);
+            });
+            fileTreeUl.appendChild(li);
+        }
+    }
+
+    function deleteFile(fname) {
+        if (Object.keys(files).length <= 1) {
+            addAIMessage("⚠️ لا يمكن حذف الملف الأخير، أنشئ ملفاً جديداً أولاً.");
+            return;
+        }
+        delete files[fname];
+        if (fileModels[fname]) {
+            fileModels[fname].dispose();
+            delete fileModels[fname];
+        }
+        if (currentFile === fname) {
+            let firstFile = Object.keys(files)[0];
+            switchToFile(firstFile);
+        }
+        renderFileTree();
+        addAIMessage(`🗑️ تم حذف الملف "${fname}"`);
+    }
+
+    function createNewFile() {
+        let baseName = `newfile${Object.keys(files).length + 1}.js`;
+        let newName = prompt("أدخل اسم الملف الجديد (مثل: test.js, app.py)", baseName);
+        if (!newName) return;
+        if (files[newName]) {
+            addAIMessage("الملف موجود مسبقاً!");
+            return;
+        }
+        let defaultContent = `// ملف: ${newName}\n// مرحباً بالذكاء الاصطناعي\n`;
+        files[newName] = defaultContent;
+        let model = monaco.editor.createModel(defaultContent, getLanguageFromExtension(newName));
+        fileModels[newName] = model;
+        switchToFile(newName);
+        renderFileTree();
+        addAIMessage(`📄 تم إنشاء ملف ${newName}`);
+    }
+
+    function saveCurrentFileToMemory() {
+        if (editor && currentFile) {
+            files[currentFile] = editor.getModel().getValue();
+            addAIMessage(`✅ تم حفظ "${currentFile}" في الذاكرة.`);
+        }
+    }
+
+    function downloadCurrentFile() {
+        const content = files[currentFile];
+        const blob = new Blob([content], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = currentFile;
+        a.click();
+        URL.revokeObjectURL(a.href);
+    }
+
+    // ---------- الذكاء الاصطناعي (دعم حقيقي أو محاكاة) ----------
+    async function callAI(messages, systemMessage = "أنت مساعد خبير برمجي يتحدث العربية، تقدم أكواداً وشروحات واضحة ومفيدة.") {
+        let fullMessages = [{ role: "system", content: systemMessage }, ...messages];
+        if (!isRealAI || !activeApiKey) {
+            // وضع المحاكاة المتقدمة - ردود ذكية تحاكي الذكاء الاصطناعي حسب السياق
+            return simulateAIResponse(messages[messages.length-1]?.content || "");
+        }
+        // استخدام API حقيقي (OpenAI style)
+        try {
+            const response = await fetch("https://api.openai.com/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${activeApiKey}`
+                },
+                body: JSON.stringify({
+                    model: activeModel === "custom" ? "gpt-3.5-turbo" : activeModel,
+                    messages: fullMessages,
+                    temperature: 0.6,
+                    max_tokens: 800
+                })
+            });
+            if (!response.ok) {
+                let errText = await response.text();
+                throw new Error(`API error: ${response.status} ${errText}`);
+            }
+            const data = await response.json();
+            return data.choices[0].message.content;
+        } catch (err) {
+            console.error(err);
+            return `❌ خطأ في الاتصال بالـ API: ${err.message}. تأكد من المفتاح أو استخدم وضع المحاكاة.`;
+        }
+    }
+
+    // محاكاة ذكية وجيدة للمظاهرات
+    function simulateAIResponse(userPrompt) {
+        const lowerPrompt = userPrompt.toLowerCase();
+        if (lowerPrompt.includes('دالة') || lowerPrompt.includes('function') || lowerPrompt.includes('كود')) {
+            return "```javascript\n// كود مقترح بواسطة الذكاء الاصطناعي المحاكي\nfunction مثال(مدخل) {\n    return `مرحباً، تم استقبال: ${مدخل}`;\n}\nconsole.log(مثال('تجربة'));\n```\n✨ يمكنك تجربة هذا الكود في المحرر. (للحصول على ردود حقيقية، فعّل مفتاح API).";
+        } else if (lowerPrompt.includes('شرح') || lowerPrompt.includes('explain')) {
+            return "📘 **شرح مبسط**: الكود الحالي يمكن تحسينه بإضافة معالجة الأخطاء. أنصح باستخدام try/catch للدوال غير المتزامنة. هل تريد مثالاً مخصصاً؟";
+        } else if (lowerPrompt.includes('حل') || lowerPrompt.includes('bug')) {
+            return "🐞 كمساعد محاكي: أعتقد أن المشكلة الشائعة قد تكون في نطاق المتغيرات. جرب استخدام let/const بدلاً من var. أرسل الكود لتحليل أعمق.";
+        } else {
+            return "🤖 (وضع المحاكاة) أنا مساعد ذكي افتراضي. يمكنني إنشاء دوال، شرح الخوارزميات، أو تحسين الأكواد. لتفعيل الذكاء الحقيقي، أضف مفتاح OpenAI صالح. حالياً سأقدم اقتراحاً: استخدم async/await لجعل الشيفرة أكثر وضوحاً.";
+        }
+    }
+
+    async function askAI(userQuestion, contextCode = "") {
+        let fullContext = `الكود الحالي في المحرر (ملف: ${currentFile}):\n\`\`\`\n${contextCode}\n\`\`\`\nسؤال المستخدم: ${userQuestion}`;
+        let answer = await callAI([{ role: "user", content: fullContext }]);
+        return answer;
+    }
+
+    function addAIMessage(text, isUser = false) {
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `message ${isUser ? 'user-msg' : 'ai-msg'}`;
+        msgDiv.innerHTML = isUser ? `<i class="fas fa-user"></i> ${escapeHtml(text)}` : `<i class="fas fa-robot"></i> ${markdownToHtml(text)}`;
+        chatContainer.appendChild(msgDiv);
+        msgDiv.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function addUserMessage(text) {
+        addAIMessage(text, true);
+    }
+
+    function markdownToHtml(text) {
+        // تحويل بسيط للكود
+        return text.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre style="background:#1e1e2a; padding:8px; border-radius:8px; overflow-x:auto;"><code>$2</code></pre>')
+                   .replace(/\n/g, '<br>');
+    }
+
+    async function sendUserPrompt() {
+        let prompt = aiPromptTextarea.value.trim();
+        if (!prompt) return;
+        addUserMessage(prompt);
+        aiPromptTextarea.value = "";
+        const currentCode = editor.getModel().getValue();
+        addAIMessage("⏳ جاري التفكير...", false);
+        let lastMsgIndex = chatContainer.children.length - 1;
+        let response = await askAI(prompt, currentCode);
+        chatContainer.removeChild(chatContainer.children[lastMsgIndex]);
+        addAIMessage(response);
+    }
+
+    // الأوامر السريعة
+    async function generateCodeFromDesc() {
+        let desc = prompt("صف ما تريد توليده (مثال: دالة لجمع الأعداد مع تحقق)");
+        if (!desc) return;
+        addUserMessage(`🔨 طلب توليد كود: ${desc}`);
+        let currentCodeContext = editor.getModel().getValue();
+        let promptMsg = `بناءً على الطلب التالي: ${desc} والكود الحالي (للإلهام) : ${currentCodeContext.substring(0, 800)}. قم بإنشاء كود كامل ومفيد بلغة ${getLanguageFromExtension(currentFile)}.`;
+        let result = await callAI([{ role: "user", content: promptMsg }]);
+        addAIMessage(`🔧 **الكود المولد**:\n${result}`);
+        // عرض خيار الإدراج
+        if (confirm("هل تريد إدراج هذا الكود في نهاية المحرر؟")) {
+            const currentVal = editor.getModel().getValue();
+            editor.getModel().setValue(currentVal + "\n\n// --- كود مولَد بواسطة AI ---\n" + result.replace(/```(\w+)?/g, '').replace(/```/g, ''));
+        }
+    }
+
+    async function explainCurrentCode() {
+        let code = editor.getModel().getValue();
+        if (!code.trim()) { addAIMessage("لا يوجد كود لشرحه."); return; }
+        addUserMessage("📖 اشرح الكود الحالي");
+        let explanation = await callAI([{ role: "user", content: `اشرح الكود التالي بلغة عربية واضحة مع ذكر الأفكار الرئيسية:\n${code}` }]);
+        addAIMessage(explanation);
+    }
+
+    async function improveCurrentCode() {
+        let code = editor.getModel().getValue();
+        if (!code.trim()) { addAIMessage("الكود فارغ"); return; }
+        addUserMessage("⚙️ تحسين ومراجعة الكود");
+        let suggestions = await callAI([{ role: "user", content: `قم بمراجعة الكود التالي واقتراح تحسينات (أداء، أمان، نمطية) وأعد كتابة الأجزاء الأفضل. الكود:\n${code}` }]);
+        addAIMessage(suggestions);
+    }
+
+    async function aiCompleteAtCursor() {
+        const selection = editor.getSelection();
+        const model = editor.getModel();
+        let textBeforeCursor = model.getValueInRange({
+            startLineNumber: 1,
+            startColumn: 1,
+            endLineNumber: selection.positionLineNumber,
+            endColumn: selection.positionColumn
+        });
+        let context = textBeforeCursor.slice(-600);
+        addUserMessage("✨ طلب إكمال ذكي");
+        let completion = await callAI([{ role: "user", content: `قم بإكمال الكود التالي بشكل منطقي واحترافي (أكمل السطر أو الدالة). الكود الحالي قبل المؤشر:\n${context}\nأكمل فقط الكود المتبقي ولا تكرر السابق` }]);
+        editor.executeEdits("ai-complete", [{
+            range: new monaco.Range(selection.positionLineNumber, selection.positionColumn, selection.positionLineNumber, selection.positionColumn),
+            text: "\n" + completion.replace(/```/g, '')
+        }]);
+        addAIMessage("✅ تم إدراج الإكمال الذكي.");
+    }
+
+    function formatCodeWithAI() {
+        let code = editor.getModel().getValue();
+        callAI([{ role: "user", content: `قم بتنسيق الكود التالي بطريقة احترافية مع المسافات البادئة وإرجاع الكود فقط داخل علامة \`\`\`:\n${code}` }]).then(formatted => {
+            let cleaned = formatted.replace(/```(\w+)?\n?/g, '').replace(/```$/g, '').trim();
+            if (cleaned) editor.getModel().setValue(cleaned);
+            addAIMessage("🎨 تم تنسيق الكود بواسطة الذكاء الاصطناعي.");
+        });
+    }
+
+    // تفعيل إعدادات API
+    function saveApiSettings() {
+        let key = document.getElementById('apiKeyInput').value.trim();
+        let model = document.getElementById('apiModelSelect').value;
+        if (key && model !== "custom") {
+            activeApiKey = key;
+            activeModel = model;
+            isRealAI = true;
+            statusLabel.innerText = "🟢 AI حقيقي (API)";
+            aiModeSpan.innerText = "واقعي (API)";
+            addAIMessage("✅ تم تفعيل الذكاء الاصطناعي الحقيقي باستخدام مفتاح API. يمكنك الآن استخدام جميع الميزات بواقعية.");
+        } else {
+            // وضع المحاكاة
+            isRealAI = false;
+            activeApiKey = "";
+            statusLabel.innerText = "⚙️ وضع المحاكاة الذكية";
+            aiModeSpan.innerText = "محاكاة متطورة";
+            addAIMessage("🔮 تم التبديل إلى وضع المحاكاة (بدون مفتاح). الردود تجريبية لكنها ذكية، ادخل مفتاح API حقيقي لتجربة متقدمة.");
+        }
+    }
+
+    function escapeHtml(str) { return str.replace(/[&<>]/g, function(m){if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+
+    // ربط الأزرار
+    document.getElementById('newFileBtn').onclick = () => createNewFile();
+    document.getElementById('saveCurrentBtn').onclick = () => saveCurrentFileToMemory();
+    document.getElementById('downloadBtn').onclick = () => downloadCurrentFile();
+    document.getElementById('formatCodeBtn').onclick = () => formatCodeWithAI();
+    document.getElementById('sendAiMsg').onclick = () => sendUserPrompt();
+    document.getElementById('generateCodeBtn').onclick = () => generateCodeFromDesc();
+    document.getElementById('explainCodeBtn').onclick = () => explainCurrentCode();
+    document.getElementById('improveCodeBtn').onclick = () => improveCurrentCode();
+    document.getElementById('completeCursorBtn').onclick = () => aiCompleteAtCursor();
+    document.getElementById('saveApiKeyBtn').onclick = () => saveApiSettings();
+    document.getElementById('addFileExplorer').onclick = () => createNewFile();
+
+    initDefaultFiles();
+    window.addEventListener('load', () => {
+        // تأخير بسيط لو لم يتهيأ monaco بعد لكننا نعتمد على الـ require
+        setTimeout(() => {
+            if (!editor) console.warn("monaco loading...");
+            renderFileTree();
+        }, 300);
+    });
+</script>
+</body>
+</html>
